@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+# Stand-in for `iverilog -E` used by Pyverilog's preprocessor (Icarus is not installable here).
+# Concatenates the input files unchanged. Refuses any file that contains preprocessor directives,
+# because those would need real preprocessing.
+import sys, re
+args = sys.argv[1:]
+out = None; files = []
+i = 0
+while i < len(args):
+    a = args[i]
+    if a == '-o': out = args[i+1]; i += 2; continue
+    if a in ('-I', '-D'): sys.exit("passthrough: -I/-D not supported")
+    if a == '-E': i += 1; continue
+    files.append(a); i += 1
+buf = []
+for f in files:
+    s = open(f, errors='replace').read()
+    if re.search(r'^\s*`(include|define|ifdef|ifndef|undef|elsif|else|endif)', s, re.M):
+        sys.exit(f"passthrough: preprocessor directive found in {f}; real iverilog required")
+    buf.append(s)
+open(out, 'w').write('\n'.join(buf))
