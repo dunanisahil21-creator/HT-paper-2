@@ -4,10 +4,10 @@ This reproduction was built with Claude (Anthropic) as the coding and research a
 
 ## Prompt and reply logs
 
-- LLM-A (coder) chat, Claude: **[LLM-A CHAT LINK: TO BE ADDED]**
-- LLM-B (judge) chat, Gemini: **[LLM-B CHAT LINK: TO BE ADDED]**
+- LLM-A (coder) chat, Claude: https://claude.ai/share/871acc4c-e8e8-4f7a-a04f-eac0734175f4
+- LLM-B (judge) chat, Gemini: https://share.gemini.google/5IyFPryj7JWv
 
-How the two models were used. LLM-A received the student's prompts below and did the work itself (reading the PDF, searching, writing and running code, building the judge packet). LockForge slide templates were not sent as separate prompts; the steps were done as the work required, and `lockforge/` records what each step produced. LLM-B got one prompt (G1) followed by the judge packet, in a fresh chat with no paper. Prompts P6 and G1 were drafted in a separate Claude planning chat and pasted unchanged; P9 was also requested from that chat. The full text of every message is in the chat links above.
+How the two models were used. LLM-A received the student's prompts below and did the work itself (reading the PDF, searching, writing and running code, building the judge packet). LockForge slide templates were not sent as separate prompts; the steps were done as the work required, and `lockforge/` records what each step produced. LLM-B got one prompt (G1) with the judge packet attached as a text file, in a fresh chat with no paper. Prompts P6 and G1 were drafted in a separate Claude planning chat and pasted unchanged; P9 was also requested from that chat. The full text of every message is in the chat links above.
 
 ## Prompt table
 
@@ -19,7 +19,7 @@ How the two models were used. LLM-A received the student's prompts below and did
 | P4 | Dec 11 | LLM-A | Build the RTL GNN and run leave-one-circuit-out evaluation | below, verbatim | `model/`, `eval/`, `configs/`, `results/` |
 | P5 | Dec 11 | LLM-A | Status question about the separate LL project | not part of this build | none |
 | P6 | Dec 12 | LLM-A | Build a self-contained judge packet | below, verbatim | `lockforge/05_judge_packet.txt` |
-| G1 | Dec 12 | LLM-B | Independent review in four parts (explain, BCSRP score, own T/F, weaknesses) | `lockforge/05_judge_prompt.md`, verbatim | `lockforge/05_judge_result.md` (verbatim reply to be added) |
+| G1 | Dec 12 | LLM-B | Independent review in four parts (explain, BCSRP score, own T/F, weaknesses) | `lockforge/05_judge_prompt.md`, verbatim | `lockforge/05_judge_reply_gemini.md` (verbatim), `lockforge/05_judge_result.md` |
 | P7 | Dec 12 | LLM-A | Push commands and repo naming (several short messages) | summarized below | the zip that became the first commit |
 | P8 | Dec 14 | LLM-A | Create the repo, push, add collaborators, check the files, add a README (several short messages) | summarized below | README, two script fixes |
 | P9 | Dec 14 | LLM-A | Bring the repo to the same completeness as SheLL and LL | below, verbatim | this file, `lockforge/`, README rewrite |
@@ -111,7 +111,7 @@ Reply: the packet was assembled by a script, with a check that every included fi
 
 ### G1: judge (Dec 12, Gemini)
 
-Prompt: `lockforge/05_judge_prompt.md`. Result: overall 8.0 (B 9, C 8, S 8, R 7, -1.0 on R), as read from Gemini's reply in the planning chat. The reply raised NaN-unsafe aggregation, seed determinism, and the lack of model selection. None of the suggested fixes were applied; see `lockforge/05_judge_result.md`.
+Prompt: `lockforge/05_judge_prompt.md`, sent with the packet attached as a text file. Result: overall 8.0 (B 9, C 8, S 8, R 7, -1.0 penalty on R). Verbatim reply: `lockforge/05_judge_reply_gemini.md`. The weaknesses it listed: no validation split or early stopping, NaN-unsafe aggregation, fragile parsing in `eval/summarize.py`, and incomplete seed determinism plus files missing from the packet. None were fixed; see `lockforge/05_judge_result.md`.
 
 ### P7: pushing (Dec 12)
 
@@ -141,4 +141,4 @@ Short messages: create the repo, push, add collaborators, send the link, explain
 >
 > 3. docs: add a prompts-and-replies log like the other repos, with the prompts actually used in this build and a short prompt table, plus the two chat links in the same place as the README. Keep dataset_inventory.md.
 
-Reply: LLM-A read the SheLL and LL repos for their layout and produced this file, `lockforge/` (01 forethought with the original extraction JSON, a checklist marked as written after the build, the refine log, and the judge prompt, packet and result), and a new README. The DOI is not printed in the arXiv PDF, so it was looked up and its source is noted in the README. The Gemini reply text was not available to LLM-A, so `lockforge/05_judge_result.md` gives the scores as read in the planning chat and leaves a marked spot for the verbatim reply.
+Reply: LLM-A read the SheLL and LL repos for their layout and produced this file, `lockforge/` (01 forethought with the original extraction JSON, a checklist marked as written after the build, the refine log, and the judge prompt, packet and result), and a new README. The DOI is not printed in the arXiv PDF, so it was looked up and its source is noted in the README. The Gemini reply text was not available to LLM-A, so `lockforge/05_judge_result.md` gives the scores as read in the planning chat and leaves a marked spot for the verbatim reply. After the student shared the two chat links, LLM-A filled them in, copied Gemini's reply from the shared chat into `lockforge/05_judge_reply_gemini.md` (checked paragraph by paragraph against the page), and corrected `lockforge/05_judge_result.md` and `lockforge/05_judge_prompt.md` to match it.
