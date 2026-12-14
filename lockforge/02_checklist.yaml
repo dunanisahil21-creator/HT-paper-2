@@ -1,0 +1,116 @@
+# Step 02: Checklist (concepts -> BCSRP)
+# B = Behavioral checks, C = Conceptual mechanisms, S = Structural elements,
+# R = Reproducibility, P = Penalties.
+#
+# IMPORTANT: this checklist was NOT written before implementation, as LockForge intends.
+# In this build the forethought (01) went straight to dataset checks and code. This file
+# was written on Dec 14, after the results and the judge round, from 01_forethought.md.
+# It did not steer the implementation, and nothing was changed to make an item pass.
+# "status" records whether each item is met today and "where" gives the evidence.
+# status values: met | partly | not met (penalties: triggered | partly | not triggered)
+
+paper: "Hardware Trojan Detection Using Graph Neural Networks (Yasaei et al., IEEE TCAD)"
+scope: "RTL model only, on the 23-design hw2vec toy set, 2 testable folds (RS232, PIC16F84)"
+code: [model/gnn.py, eval/loco.py, eval/summarize.py, configs/rtl_hw2vec.yaml, src/hw2vec_dfg.py, src/build_graphs.py]
+
+B_behavioral:
+  - id: B1
+    check: "Every one of the 23 designs converts to a DFG without errors."
+    status: met
+    where: "src/build_graphs.py; 23/23, 0 failures; rebuilt identically on Dec 14 after the temp-dir fix"
+  - id: B2
+    check: "The model is trained and evaluated for every fold and seed in the protocol (2 folds x 20 seeds x 2 losses = 80 runs)."
+    status: met
+    where: "results/runs_weighted_ce.csv, results/runs_ce.csv (40 rows each); results/log_*.txt"
+  - id: B3
+    check: "Reported metrics are computed from the per-run predictions, never typed in."
+    status: met
+    where: "eval/summarize.py reads results/runs_*.csv and writes results/metrics.csv and results/tables.md"
+  - id: B4
+    check: "The model separates HT-free from HT-infected designs within a held-out circuit family."
+    status: not met
+    where: "results/summary.md: in PIC every run flags all five designs or none; in RS232 only T600 to T901, always together"
+  - id: B5
+    check: "Results are compared against a trivial baseline."
+    status: met
+    where: "results/summary.md, 'always predict HT-infected' reference (macro F1 92.1%)"
+
+C_conceptual:
+  - id: C1
+    check: "Graph-level binary classification with HT-infected as the positive class."
+    status: met
+    where: "eval/loco.py POS = 1; model outputs 2 logits per graph"
+  - id: C2
+    check: "DFG built with Pyverilog's dataflow analyzer, edges from outputs toward inputs, one-hot node types."
+    status: met
+    where: "src/hw2vec_dfg.py (authors' hw2vec code); model/gnn.py one-hot of the type index"
+  - id: C3
+    check: "Architecture matches the authors' released trojan model: GCN 37->200->200, SAGPooling 0.8, max readout, Linear 200->2."
+    status: met
+    where: "configs/rtl_hw2vec.yaml; shape check against assets/pretrained_DFG_TJ_RTL/model.pth (lockforge/05_judge_packet.txt, section 4)"
+  - id: C4
+    check: "Node encoding matches the paper text (300 entries with signal-name tags)."
+    status: not met
+    where: "37-entry hw2vec encoding used instead; listed as a deviation in README and results/summary.md"
+  - id: C5
+    check: "Leave-one-circuit-out: the whole held-out family is unseen in training."
+    status: met
+    where: "eval/loco.py: train = designs whose family differs from the fold"
+  - id: C6
+    check: "No test-set model selection or checkpointing."
+    status: met
+    where: "eval/loco.py evaluates the model after the final epoch only"
+  - id: C7
+    check: "Testable folds are detected from the data, so new families join without code changes."
+    status: met
+    where: "eval/loco.py testable_families()"
+
+S_structural:
+  - id: S1
+    check: "Separate modules for graph generation, model, evaluation and aggregation, with settings in one config."
+    status: met
+    where: "src/, model/, eval/, configs/"
+  - id: S2
+    check: "Alternatives for open questions A1 and A2 are behind flags, not code edits."
+    status: met
+    where: "eval/loco.py --pooling topk, --head_layers 2"
+  - id: S3
+    check: "Copied third-party code is attributed and licensed."
+    status: met
+    where: "src/hw2vec_dfg.py header; third_party_licenses/hw2vec-LICENSE.txt"
+
+R_reproducibility:
+  - id: R1
+    check: "Runs on CPU with pinned dependencies."
+    status: met
+    where: "requirements.txt; about 35 to 55 s per run on one core"
+  - id: R2
+    check: "Fixed, logged seeds (run r uses seed r in every fold)."
+    status: partly
+    where: "eval/loco.py set_seed and seeded DataLoader. torch.use_deterministic_algorithms is not set (raised by the judge, not fixed)."
+  - id: R3
+    check: "Graphs can be rebuilt from the public Verilog."
+    status: met
+    where: "README 'Rebuilding the graphs'; temp-dir bug fixed Dec 14; rebuild gives identical graphs"
+  - id: R4
+    check: "Aggregation cannot silently produce NaN."
+    status: partly
+    where: "eval/summarize.py returns NaN for recall with no positives or TNR with no negatives and averages with np.mean. It cannot trigger today, because a fold is only testable if it has both labels, but it is not guarded (judge's -1.0 penalty on R; not fixed)."
+  - id: R5
+    check: "Dataset scope, missing data and deviations are documented."
+    status: met
+    where: "docs/dataset_inventory.md; results/summary.md; README"
+
+P_penalties:
+  - id: P1
+    check: "The model or the metrics read the test labels during training or selection."
+    status: not triggered
+    where: "labels of the held-out family are used only in train_eval's final scoring"
+  - id: P2
+    check: "Numbers are compared with the paper as if the datasets were the same."
+    status: not triggered
+    where: "results/summary.md compares direction only"
+  - id: P3
+    check: "Dead or unused code in the repo."
+    status: partly
+    where: "src/smoke_dfg.py is a development smoke test, not used by the pipeline; the TopK and two-layer options are coded but not run"
