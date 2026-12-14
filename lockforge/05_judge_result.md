@@ -2,32 +2,35 @@
 
 ## Judge: Gemini (LLM-B), fresh chat, no paper, one round (Dec 12)
 
-Prompt: [05_judge_prompt.md](05_judge_prompt.md). Material judged: [05_judge_packet.txt](05_judge_packet.txt), 33,753 bytes, SHA-256 `49148be5e05fcfa746bb4c43546cdcf294945ad1ee87090576c175862e756d95`. The file in this folder is byte-identical to the one Gemini received (it was moved here from the repo root, not changed).
+Chat: https://share.gemini.google/5IyFPryj7JWv. Prompt: [05_judge_prompt.md](05_judge_prompt.md). Verbatim reply: [05_judge_reply_gemini.md](05_judge_reply_gemini.md).
 
-Full Gemini chat: **[LLM-B CHAT LINK: TO BE ADDED]**
-
-Verbatim reply: **[TO BE ADDED: paste Gemini's full four-part reply into `05_judge_reply_gemini.md`]**. The reply was not available to LLM-A when this file was written; the scores below are taken from the student's planning chat, where the reply was read on Dec 12.
+Material judged: [05_judge_packet.txt](05_judge_packet.txt), attached to the prompt as a text file. 33,753 bytes, SHA-256 `49148be5e05fcfa746bb4c43546cdcf294945ad1ee87090576c175862e756d95`. The file in this folder is byte-identical to the one Gemini received (it was moved here from the repo root, not changed).
 
 ### Scores
 
 | B | C | S | R | Penalties | Overall |
 |---|---|---|---|---|---|
-| 9 | 8 | 8 | 7 | -1.0 (on R) | 8.0 / 10 |
+| 9 | 8 | 8 | 7 | -1.0 on R | 8.0 / 10 |
+
+Gemini gives the overall as the simple mean of B, C, S and R; the -1.0 penalty is listed against R (NaN-unsafe averaging, and the pickle and per-run CSVs left out of the packet).
 
 Pass rule used in this course: overall 8 or more. **Passed, with no margin.**
 
-There is no True/False score: the prompt asked the judge to write and mark its own 10 statements, and LLM-A wrote no answer key for this paper (see the note in `05_judge_prompt.md`).
+### True/False
 
-### What the judge raised, and what was done
+The prompt asked Gemini to write and mark its own ten statements; it marked six True and four False. LLM-A wrote no answer key for this paper, so there is no T/F score out of 10. Reading them against the code: the four statements marked False (2, 4, 7, 9) describe the code correctly, so the marks are not a reliable check here.
 
-These points are as summarized in the planning chat on Dec 12; check them against the verbatim reply once it is added.
+### Weaknesses the judge listed, and what was done
 
-| Judge concern | Status |
+In the order of Part 4 of the reply, then the other points from Part 2.
+
+| Judge's point | Status |
 |---|---|
-| `metrics()` in `eval/summarize.py` returns NaN for recall when a fold has no positives and for TNR when it has no negatives, and the aggregation uses plain `np.mean` / `np.std`, so such a fold would turn the macro averages into NaN (the -1.0 penalty on R). | Not fixed. It cannot happen with the current code, because `testable_families()` admits a fold only if it has both HT-free and HT-infected designs, and every run tests the whole fold. It is still an unguarded edge case. |
-| Seed determinism: no deterministic-algorithm flag is set. | Not fixed. The run is on CPU with seeded `torch`, `numpy`, `random` and DataLoader generator; `torch.use_deterministic_algorithms(True)` is not set. |
-| No model selection. | Kept on purpose. The model after the last epoch is evaluated; picking a checkpoint by test loss (as hw2vec's example script does) would use the test fold. Any selection would need a validation split taken from the training families only. |
-| Framing | The judge described the work as a toy-subset pipeline and faithfulness check, not a reproduction of the paper's full-dataset numbers, which matches how it is presented. |
+| 1. No validation split, early stopping or checkpointing (`eval/loco.py`, `train_eval`). | Kept on purpose. The model after the last epoch is evaluated; picking a checkpoint by test loss (as hw2vec's example script does) would use the test fold. Any selection would need a validation split taken from the training families only. |
+| 2. NaN-unsafe aggregation: `metrics()` returns NaN for recall with no positives and for TNR with no negatives, and `main()` averages with `np.mean` / `np.std` (the -1.0 on R). | Not fixed. It cannot happen with the current code, because `testable_families()` admits a fold only if it has both HT-free and HT-infected designs, and every run tests the whole fold. It is still an unguarded edge case. |
+| 3. Fragile parsing in `eval/summarize.py`: predictions split on `;` and `:`, table order from the design name split on `-`, and the reference row reads the first run of the first variant. | Not fixed. None of the 23 design names contains `;` or `:`, and both loss variants test the same folds, so the reported results are not affected. |
+| 4. Incomplete seed determinism (no `torch.use_deterministic_algorithms`, no CUDA seeding) and files missing from the packet (the graph pickle, the graph-building scripts, the per-run CSVs). | Not fixed. The runs were on CPU with seeded `torch`, `numpy`, `random` and DataLoader generator. The three missing files are in this repo (`data/toy_rtl_dfg.pkl`, `src/`, `results/runs_*.csv`) but were not added to the packet. |
+| Part 2, C: the `--pooling topk` and `--head_layers 2` alternatives were not run. | Still not run. |
 
 ### Why the fixes were not applied
 
@@ -35,4 +38,4 @@ The judged version was kept, so the score refers to the code that is here. A fix
 
 ### Changes since the judge round
 
-None to the judged files (`model/gnn.py`, `eval/loco.py`, `eval/summarize.py`, `configs/rtl_hw2vec.yaml`, `results/summary.md`, `results/metrics.csv`). On Dec 14, `src/build_graphs.py` and `src/smoke_dfg.py` (not in the packet) were fixed to use the system temp folder, and the README, this `lockforge/` folder and `docs/AGENT_INTERACTIONS.md` were added. `results/metrics.csv` is stored on GitHub with Unix line endings, so its SHA-256 differs from the one printed inside the packet; the content is the same.
+None to the judged files (`model/gnn.py`, `eval/loco.py`, `eval/summarize.py`, `configs/rtl_hw2vec.yaml`, `results/summary.md`, `results/metrics.csv`). On Dec 14, `src/build_graphs.py` and `src/smoke_dfg.py` (not in the packet) were fixed to use the system temp folder, and the README, this `lockforge/` folder, the chat links, the verbatim reply and `docs/AGENT_INTERACTIONS.md` were added. `results/metrics.csv` is stored on GitHub with Unix line endings, so its SHA-256 differs from the one printed inside the packet; the content is the same.
