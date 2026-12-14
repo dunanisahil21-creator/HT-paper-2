@@ -1,0 +1,170 @@
+{
+  "problem": {
+    "source": "Yasaei, Chen, Yu, Al Faruque, 'Hardware Trojan Detection using Graph Neural Networks', IEEE TCAD, arXiv:2204.11431v1 (25 Apr 2022). This is the journal extension of GNN4TJ (DATE 2021, ref [48]); it adds a gate-level netlist model to the RTL model.",
+    "task": "Decide whether a whole hardware design (RTL Verilog or gate-level netlist) contains a hardware trojan. One prediction per design. No localization of the trojan inside the design. (p.3, Sec. I-D and Sec. II, Eq. 1)",
+    "what_counts_as_detected": "The design's graph is classified as HT-infected. Label encoding: (1,0) = HT-infected, (0,1) = HT-free. The class with the higher softmax output is the prediction. The positive class for metrics is HT-infected. (p.3 Eq. 1, p.4 Sec. II-A4)",
+    "classification_type": "Binary, graph-level. Trojan type, trigger or payload is not predicted.",
+    "golden_reference_free": "Yes at test time: the clean version of the circuit under test and the trojan inserted in it are both absent from training (leave-one-circuit-out). Training is still supervised and needs labeled HT-free and HT-infected designs of other circuits. (p.8 Sec. III-B, p.10 Sec. III-F1)",
+    "unknown_trojan_claim": "The held-out circuit's trojans are treated as unknown to the model. See ambiguity A12 for a leakage caveat on the DES and RC5 folds.",
+    "threat_model": "Trojan inserted at the design stage by (1) a rogue in-house designer editing RTL or netlist, (2) a third-party EDA tool during synthesis, or (3) an untrusted third-party IP vendor. No assumption on trigger or payload type; covers triggered and always-on trojans that change function, degrade performance, leak data or deny service. (p.3 Sec. I-D)",
+    "abstraction_levels": "Two separate models with separate graph pipelines and hyperparameters: one for RTL, one for gate-level netlist. (p.3 Sec. II)"
+  },
+
+  "graph": {
+    "type": "Data Flow Graph (DFG) for both RTL and netlist. Not a gate-to-gate connectivity graph: even the netlist graph is a Pyverilog dataflow graph in which gates appear as operation nodes and signals as signal nodes. (p.2 Sec. I-C, p.6 Sec. II-C2)",
+    "direction": "Directed. Edge e_ij exists if the value of v_i depends on v_j, or if operation v_j is applied on v_i. The graph is rooted at output signals and ends at input signals (leaves), so edges point from outputs toward inputs. Stated explicitly for the netlist (p.6); the RTL graph is built the same way. See ambiguity A7 on direction vs the symmetric GCN formula.",
+    "node_set": "Signals, constants, and operations (e.g. xor, and, branch, branch condition). (p.6 Sec. II-C2)",
+    "edge_features": "None. Edges carry no attributes; only the adjacency is used.",
+    "rtl": {
+      "pipeline": "Preprocess (combine files, flatten hierarchy to one RTL file, fix syntax such as invalid signal names) -> Pyverilog parser (AST) -> Pyverilog dataflow analyzer (one DFG per signal, with the signal as root) -> merge all signal DFGs into one graph, trim disconnected subgraphs and redundant nodes. (p.5 Sec. II-B1, Fig. 3a)",
+      "node_features": "One-hot encoding of node type. Types: 28 operation types (tagged by operator name, e.g. AND, XOR); 'constant' (one tag regardless of value); signal nodes tagged from a curated list of semantically meaningful signal names (e.g. 'clk'/'clock'), with any name not on the list tagged as 'general' signal. (p.5 Sec. II-B1)",
+      "feature_dimension": "Stated as 300 ('the length of node feature vectors for RTL graphs is 300 nodes'). The signal-name list is not published. (p.5)",
+      "graph_size": "AES RTL DFG about 13K nodes on average; the largest benchmark. (p.6 Sec. II-C3)"
+    },
+    "netlist": {
+      "synthesis": "Yosys: RTL frontend to RTLIL; built-in optimizer (remove unused cells and signals, optimize FSMs, map memories to basic cells); techmap plus ABC to a custom generic gate library (AND, OR, XOR, NOT, etc.); write generic gate-level Verilog. Yosys is told not to remove user-defined signals and cells so that trojans that drive no output (e.g. power-wasting shifters) survive. (p.6 Sec. II-C1)",
+      "pipeline": "Netlist cleanup for Pyverilog compatibility -> Pyverilog parse and dataflow analysis -> merge and trim (same as RTL) -> graph optimization -> normalization. (p.6 Sec. II-C2, Fig. 4a)",
+      "graph_optimization": "Remove Pyverilog 'concatenation' nodes (connect the gate's input signals directly to the gate) and 'part selection' nodes (keep only the data-signal dependency, drop MSB/LSB index nodes). AES netlist graphs drop from about 300K to about 100K nodes; dataset average node count drops about 50%. (p.7 Sec. II-C3, Fig. 5)",
+      "node_features": "One-hot over 17 node classes. Signal names are ignored. Signals are tagged input (in-degree 0), output (out-degree 0) or intermediate; each generic gate type gets its own class; constants get a class. The full list of 17 classes is not given. (p.5, p.7 Sec. II-C4)",
+      "feature_dimension": 17,
+      "graph_size_avg_nodes_after_optimization": {
+        "AES": 109130,
+        "DES": 41649,
+        "RC5": 107675,
+        "PIC": 10628,
+        "RS232": 1307,
+        "source": "p.8 Sec. III-A"
+      }
+    }
+  },
+
+  "architecture": {
+    "shared_structure": "GCN layers (Kipf and Welling, Eq. 4: X' = sigma(D^-1/2 (A+I) D^-1/2 X W)) -> attention-based top-k pooling (score from a separate trainable GNN layer, Eq. 5; keep top k = pr*|V| nodes; X_pool = X * tanh(score) on kept nodes, induced subgraph adjacency, Eq. 6) -> graph readout (max over nodes) -> MLP -> softmax. (p.3-4 Sec. II-A)",
+    "activation": "'such as ReLU' (p.4). Assumed ReLU, see A3.",
+    "readout": "Max-pooling over node embeddings (global max pool). Stated for RTL and 'the same' for netlist. (p.9 Sec. III-D)",
+    "classifier_head": "Text: '1 MLP layer to reduce the number of hidden units from 200 to 2', followed by softmax. Figures 3 and 4 label the MLP '200 nodes' / '55 nodes'. See A2. (p.4 Eq. 8, p.9)",
+    "rtl_model": {
+      "gcn_layers": 2,
+      "hidden_units": 200,
+      "dropout": "0.5 after each GCN layer",
+      "pooling": "top-k filtering, pooling ratio 0.8 (see A1 on the exact operator)",
+      "readout": "max",
+      "head": "Linear 200 -> 2, softmax",
+      "input_dim": 300,
+      "source": "p.5 Sec. II-B2, Fig. 3b, p.9 Sec. III-D"
+    },
+    "netlist_model": {
+      "gcn_layers": 3,
+      "hidden_units": 55,
+      "dropout": "Not stated (see A4)",
+      "pooling": "SAGPool (self-attention graph pooling), pooling ratio 0.6",
+      "readout": "max",
+      "head": "Same as RTL model: one linear layer to 2 outputs, softmax (so 55 -> 2)",
+      "input_dim": 17,
+      "source": "p.7 Sec. II-C5, Fig. 4b, p.9 Sec. III-D"
+    },
+    "netlist_hyperparameter_search": "Random and grid search over layers (2, 3, 4), hidden units, pooling ratio and batch size. Memory caps on a 14 GB GPU: 75 units for 2 layers, 58 for 3 layers, 40 for 4 layers. 3 layers had the best average F1 (Fig. 8); then hidden units, pool ratio and batch size were chosen by F1 across all 5 benchmarks. (p.9 Sec. III-D)"
+  },
+
+  "dataset": {
+    "source": "Trust-Hub RTL benchmarks [1]: 34 trojan variants inserted in 3 base circuits, AES, PIC and RS232. (p.8 Sec. III-A)",
+    "expansions_by_authors": [
+      "Trojan logic extracted from the Trust-Hub benchmarks and used as additional HT-infected instances.",
+      "Some extracted trojans integrated into new host circuits DES and RC5 (more HT-infected samples).",
+      "HT-free circuits added for balance: variations of open-source HT-free circuits plus DET, RC6, SPI, SYN-SRAM, VGA, XTEA."
+    ],
+    "classes": "HT-free vs HT-infected",
+    "rtl_count": {"total": 132, "ht_free": 47, "ht_infected": 85},
+    "netlist_count": "One synthesized generic gate-level netlist per RTL design ('doubles the number of data instances'), so 132 netlists and 264 graphs in total.",
+    "per_circuit_counts": "Not reported.",
+    "split": "Leave-one-circuit-out over the 5 base circuits (AES, RS232, PIC, DES, RC5): the HT-free and HT-infected benchmarks of one base circuit form the test set; the model trains on everything else. Repeated 20 times per base circuit. No validation set is described. Circuits without trojans (DET, RC6, SPI, SYN-SRAM, VGA, XTEA) are only ever in training. (p.8 Sec. III-B)",
+    "constraint_for_this_reproduction": "Trojan insertion into DES/RC5 was done by the authors. Per the course constraint, no new trojan insertion will be done here; only instances already present in public releases are used (see substitution S2)."
+  },
+
+  "training": {
+    "loss": "Cross-entropy between one-hot label and softmax output (Eq. 9; the printed equation omits the minus sign, see A6).",
+    "optimizer": "'batch gradient descent algorithm', learning rate 0.001. Optimizer type, momentum and weight decay not stated (see A5).",
+    "epochs": {"rtl": 200, "netlist": 200},
+    "batch_size": {"rtl": 4, "netlist": 2},
+    "learning_rate": 0.001,
+    "dropout": {"rtl": 0.5, "netlist": "not stated"},
+    "class_imbalance_handling": "Only at the data level: HT-free circuits were added to the dataset to raise the HT-free count (final 47 vs 85). No loss weighting, resampling or threshold tuning is described. Precision is reported because the dataset is unbalanced. (p.8)",
+    "model_selection_or_early_stopping": "Not described (see A16).",
+    "hardware": "RTL model: NVIDIA GTX 1080, 8 GB. Netlist model: V100, 16 GB (p.9 Sec. III-E). The search section mentions a 14 GB GPU (p.9).",
+    "seeds": "20 repetitions per held-out circuit; what varies between repetitions is not stated (see A13)."
+  },
+
+  "metrics": {
+    "definitions": "P = TP/(TP+FP); R = TPR = TP/(TP+FN); F_beta = (1+beta^2)*P*R/(beta^2*P+R). Reported as F1, so beta = 1. Positive class = HT-infected. TP, FN and FP are counted over the 20 repetitions per circuit. (p.8 Sec. III-B)",
+    "not_reported_by_paper": "Accuracy, TNR (specificity), TN counts, confusion matrices, ROC/AUC, standard deviations over the 20 runs. TNR cannot be derived from what is printed. If I compute accuracy or TNR in the reproduction, there is no paper value to compare against.",
+    "reported_values_percent": {
+      "rtl_fig7_p8": {
+        "precision": {"AES": 97.8, "RS232": 86.4, "PIC": 80.0, "DES": 98.2, "RC5": 98.9, "Average": 92.3},
+        "recall":    {"AES": 96.3, "RS232": 95.0, "PIC": 100.0, "DES": 98.1, "RC5": 93.5, "Average": 96.6},
+        "f1":        {"AES": 96.8, "RS232": 90.5, "PIC": 88.9, "DES": 98.1, "RC5": 95.9, "Average": 94.0}
+      },
+      "netlist_fig6_p8": {
+        "precision": {"AES": 100.0, "RS232": 97.1, "PIC": 100.0, "DES": 88.1, "RC5": 70.6, "Average": 91.2},
+        "recall":    {"AES": 87.0, "RS232": 90.0, "PIC": 77.5, "DES": 76.0, "RC5": 90.0, "Average": 84.1},
+        "f1":        {"AES": 93.0, "RS232": 93.3, "PIC": 87.3, "DES": 80.9, "RC5": 75.5, "Average": 86.0}
+      },
+      "netlist_without_pooling_ratio_1_fig9_p9": {
+        "precision": {"AES": 16.7, "RS232": 90.0, "PIC": 100.0, "DES": 50.0, "RC5": 93.8, "Average": 70.1},
+        "recall":    {"AES": 20.0, "RS232": 90.0, "PIC": 50.0, "DES": 100.0, "RC5": 100.0, "Average": 72.0},
+        "f1":        {"AES": 18.2, "RS232": 90.0, "PIC": 66.7, "DES": 66.7, "RC5": 96.8, "Average": 67.7}
+      },
+      "table2_summary_p10": {
+        "rtl": {"precision": 92, "recall": 97, "time_s": 0.026},
+        "netlist": {"precision": 91, "recall": 84, "time_s": 13.72}
+      },
+      "abstract_and_conclusion": "RTL: 97% recall, 94% F1, 21.1 ms. Netlist: 84% recall, 86% F1; abstract says 13.42 s, conclusion and Table I say 13.72 s (see A18)."
+    },
+    "timing_table1_p8": {
+      "detection_time_s": {
+        "rtl":     {"AES": 0.0268, "RS232": 0.0169, "PIC": 0.0182, "DES": 0.0222, "RC5": 0.0215, "Average": 0.0211},
+        "netlist": {"AES": 14.07, "RS232": 13.70, "PIC": 13.40, "DES": 14.07, "RC5": 13.37, "Average": 13.72}
+      },
+      "training_time_s": {
+        "rtl":     {"AES": 220.37, "RS232": 251.18, "PIC": 274.18, "DES": 261.71, "RC5": 284.53, "Average": 258.39},
+        "netlist": {"AES": 1796, "RS232": 5449, "PIC": 5346, "DES": 5164, "RC5": 4215, "Average": 4394}
+      }
+    },
+    "consistency_checks_i_ran": [
+      "Every 'Average' column in Figs. 6, 7, 9 and Table I equals the unweighted mean of the five circuits (macro average), to rounding.",
+      "Average F1 is the mean of per-circuit F1, not F1 of the average P and R (that would give 94.4 for RTL, not 94.0).",
+      "Per-circuit F1 recomputed from the printed P and R matches except RTL AES (97.0 vs 96.8), RTL RC5 (96.1 vs 95.9), netlist RS232 (93.4 vs 93.3), netlist DES (81.6 vs 80.9) and netlist RC5 (79.1 vs 75.5). Pooled counts would make F1 an exact function of P and R, so per-circuit F1 was probably averaged over the 20 runs (see A13)."
+    ]
+  },
+
+  "ambiguities": [
+    {"id": "A1", "issue": "RTL pooling operator. The RTL text says 'top-k filtering'/'k-filtering' (ratio 0.8); the netlist text says SAGPool (ratio 0.6). Sec. II-A describes one pooling for both, with scores from 'a separate trainable GNN layer' using A (Eq. 5) and cites [20], the SAGPool paper.", "where": "p.4, p.5, p.9", "assumption": "Use SAGPooling (GCN scoring layer, tanh gating) for both models, ratio 0.8 for RTL and 0.6 for netlist. Run TopKPooling (projection-vector scoring) on RTL as a labeled ablation."},
+    {"id": "A2", "issue": "Classifier head depth. Text says one MLP layer mapping 200 -> 2; Figs. 3/4 draw an MLP box labeled '200 nodes' / '55 nodes'.", "where": "p.4, p.5, p.6, p.9", "assumption": "Single Linear(hidden, 2). Ablation: Linear(hidden, hidden) + ReLU + Linear(hidden, 2)."},
+    {"id": "A3", "issue": "Activation only given as 'such as ReLU'.", "where": "p.4", "assumption": "ReLU after each GCN layer."},
+    {"id": "A4", "issue": "Dropout stated only for the RTL model.", "where": "p.9", "assumption": "Dropout 0.5 after each GCN layer in the netlist model too."},
+    {"id": "A5", "issue": "Optimizer not named; 'batch gradient descent' with lr 0.001; no momentum, weight decay or LR schedule given.", "where": "p.4, p.9", "assumption": "Adam, lr 1e-3, no weight decay, no schedule. To be cross-checked against the authors' public code (hw2vec) when I set up the pipeline; any difference will be recorded."},
+    {"id": "A6", "issue": "Eq. 9 is printed as arg min of sum y*log(y_hat), without the minus sign.", "where": "p.4", "assumption": "Standard cross-entropy (PyTorch CrossEntropyLoss on logits, equivalent to softmax + negative log-likelihood)."},
+    {"id": "A7", "issue": "Edges are directed (output toward input), but Eq. 4 is the symmetric-normalized GCN, which is defined for an undirected adjacency. Implementation direction is not stated.", "where": "p.3-4, p.6", "assumption": "Keep edges as stored in the released graphs and use PyG GCNConv defaults (added self-loops, symmetric degree normalization, messages along stored edge direction). Ablation: to_undirected()."},
+    {"id": "A8", "issue": "RTL node vocabulary: the 28 operation types are Pyverilog operators but are not listed; the signal-name list is not published; the stated dimension is 300.", "where": "p.5", "assumption": "Use the node encoding shipped with the released graphs. If only raw graphs are available, rebuild the vocabulary (Pyverilog operator set + constant + documented signal-name list + general) and report the resulting dimension instead of forcing 300."},
+    {"id": "A9", "issue": "The 17 netlist node classes are not enumerated.", "where": "p.7", "assumption": "Use the released encoding. Otherwise: input / output / intermediate signal, constant, and one class per generic gate or Pyverilog operation type that appears in the Yosys generic netlists, capped to 17; list written in the repo."},
+    {"id": "A10", "issue": "Rounding of k = pr*|V| not stated.", "where": "p.4", "assumption": "ceil, as in PyG SAGPooling."},
+    {"id": "A11", "issue": "Per-circuit counts not given, and it is unclear which fold the standalone 'extracted HT' instances belong to.", "where": "p.8", "assumption": "Each instance is assigned to the base circuit it came from and is held out with that circuit, so no part of the test circuit's family is in training."},
+    {"id": "A12", "issue": "Possible leakage in the DES and RC5 folds: their trojans were taken from Trust-Hub AES/PIC/RS232 benchmarks, which stay in training when DES or RC5 is held out. The trojan logic is then not strictly unknown.", "where": "p.8", "assumption": "Report folds as in the paper, and mark DES/RC5 results with this caveat. If provenance metadata allows, also run a stricter split that drops the source benchmarks of those trojans from training."},
+    {"id": "A13", "issue": "What varies across the 20 repetitions, and how metrics are aggregated. Text says TP/FN/FP are counted (pooled), but my recomputation shows some per-circuit F1 values do not equal 2PR/(P+R), which suggests per-run averaging.", "where": "p.8, Figs. 6-7", "assumption": "20 runs with different random seeds per held-out circuit. Report both: pooled-count P/R/F1, and mean +/- std of per-run P/R/F1. Average column = unweighted mean over circuits, which matches the paper's arithmetic."},
+    {"id": "A14", "issue": "Which HT-free designs are in each test fold (only the clean base circuit, or also its variations).", "where": "p.8", "assumption": "All HT-free variants of the held-out circuit family go to test."},
+    {"id": "A15", "issue": "No validation set. Netlist hyperparameters were picked by F1 over the five test benchmarks, so the netlist numbers may be optimistic.", "where": "p.9", "assumption": "Use the paper's final hyperparameters as fixed; no retuning on test folds. Any extra tuning is done inside training folds only and labeled."},
+    {"id": "A16", "issue": "No early stopping or checkpoint selection described.", "where": "p.9", "assumption": "Train exactly 200 epochs, evaluate the final model."},
+    {"id": "A17", "issue": "Class imbalance (47 vs 85) with no loss weighting described.", "where": "p.8", "assumption": "Unweighted cross-entropy as the faithful run. Class-weighted loss only as a clearly separated ablation."},
+    {"id": "A18", "issue": "Inconsistent numbers in the text: netlist detection time 13.42 s (abstract) vs 13.72 s (Table I, Sec. III-E, conclusion); Table II RTL time 0.026 s is the AES value while the abstract uses the 21.1 ms average; Sec. II-A gives pooling ratio 0.6 as a generic example while RTL uses 0.8; 3-layer hidden cap 58 vs chosen 55; GPU '14 GB' (p.9) vs V100 16 GB.", "where": "p.1, p.4, p.8-10", "assumption": "Use Table I and Sec. III-D values as authoritative. Timing will not be a reproduction target (different hardware)."},
+    {"id": "A19", "issue": "Yosys and Pyverilog cleanup scripts are not published (how 'keep user-defined signals and cells' was done, the gate library, the syntax fixes).", "where": "p.6", "assumption": "Only needed if released netlist graphs are missing. Then: mark user-declared wires and cells keep before optimization, map to Yosys generic gates, document the exact script."},
+    {"id": "A20", "issue": "Fig. 1 caption contains a leftover editing note ('modify to include netlist as our scope').", "where": "p.2", "assumption": "Author draft note in arXiv v1; no effect on the method."}
+  ],
+
+  "substitutions": [
+    {"id": "S1", "component": "Expanded Trust-Hub DFG dataset (132 RTL + 132 netlist graphs)", "original": "Authors' custom dataset", "substitute": "The authors' publicly released GNN4TJ / hw2vec graph data, with Trust-Hub RTL as the raw source if regeneration is needed.", "why_faithful": "Same authors, same Pyverilog DFG pipeline, same benchmark families. Contents still need to be checked against 47/85, the presence of netlist graphs, and DES/RC5 instances; any mismatch will be reported and numbers will not be compared one-to-one where the data differs.", "plug_back": "Loader interface returns (graph, label, circuit_family, abstraction_level); the original dataset drops in by writing one adapter."},
+    {"id": "S2", "component": "Trojans integrated into DES and RC5", "original": "Authors inserted extracted Trust-Hub trojans into DES and RC5", "substitute": "No insertion. Use only DES/RC5 infected instances already in public releases. If none exist, the DES and RC5 folds are dropped and the averages are reported over the remaining circuits, with that stated.", "why_faithful": "Keeps the method and protocol identical; only the available test folds change. Required by the course constraint of not creating new trojans.", "plug_back": "Same loader; if the original DES/RC5 instances become available they are picked up by circuit_family."},
+    {"id": "S3", "component": "Graph generation tools", "original": "Pyverilog + Yosys + unpublished glue scripts", "substitute": "Same open-source tools (pinned versions); authors' released pipeline code if available, otherwise my reimplementation of the documented steps (flatten, parse, dataflow, merge, trim; for netlist also remove concatenation and part-select nodes, 17-class encoding).", "why_faithful": "Pyverilog and Yosys are what the paper used. Only the glue is reimplemented, from the steps described on pp.5-7.", "plug_back": "Graph generation is a separate module; released graphs bypass it."},
+    {"id": "S4", "component": "GNN implementation", "original": "Authors' implementation (framework not named in the paper)", "substitute": "PyTorch Geometric: GCNConv (Eq. 4 with self-loops and symmetric normalization), SAGPooling (Eqs. 5-6: GNN score, top ceil(ratio*N), x*tanh(score), induced subgraph), global_max_pool, Linear.", "why_faithful": "These PyG layers implement the equations printed in the paper directly.", "plug_back": "Model config file holds layer count, hidden units, pooling type and ratio."},
+    {"id": "S5", "component": "Compute", "original": "GTX 1080 (RTL), V100 16 GB (netlist)", "substitute": "CPU or free Colab GPU.", "why_faithful": "Model math, batch sizes and epochs unchanged; models are small (2x200 and 3x55 GCN). Netlist graphs up to about 110K nodes with batch size 2 should fit a 16 GB Colab GPU; on CPU they will be slow. Timings will be my own measurements on stated hardware and not compared to Table I.", "plug_back": "Device is a config flag."},
+    {"id": "S6", "component": "Proprietary elements", "original": "None in the method. Trust-Hub needs a free registration; all tools named are open source.", "substitute": "None needed beyond S1-S5.", "why_faithful": "Not applicable.", "plug_back": "Not applicable."}
+  ]
+}
