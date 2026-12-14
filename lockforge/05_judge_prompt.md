@@ -1,6 +1,8 @@
 # Step 05: Judge prompt for LLM-B (Gemini)
 
-How it was used (Dec 12): a fresh Gemini chat, with no paper. The prompt below was pasted first, followed by the full contents of [05_judge_packet.txt](05_judge_packet.txt) (the task statement, the full source of `model/gnn.py`, `eval/loco.py`, `eval/summarize.py` and `configs/rtl_hw2vec.yaml`, the full `results/summary.md` and `results/metrics.csv`, and the architecture check against the authors' pretrained model).
+How it was used (Dec 12, 11:48): a fresh Gemini chat, with no paper. The prompt below was sent with [05_judge_packet.txt](05_judge_packet.txt) attached as a text file (the task statement, the full source of `model/gnn.py`, `eval/loco.py`, `eval/summarize.py` and `configs/rtl_hw2vec.yaml`, the full `results/summary.md` and `results/metrics.csv`, and the architecture check against the authors' pretrained model).
+
+Chat: https://share.gemini.google/5IyFPryj7JWv. Reply: [05_judge_reply_gemini.md](05_judge_reply_gemini.md).
 
 Where it came from: the prompt was drafted by Claude in a separate planning chat and pasted into Gemini unchanged. The packet was built by LLM-A on request (prompt P6 in `docs/AGENT_INTERACTIONS.md`).
 
@@ -29,4 +31,4 @@ Part 4. List the main weaknesses, most important first, each tied to a specific 
 
 ---
 
-(followed by the full contents of `lockforge/05_judge_packet.txt`)
+(sent with `lockforge/05_judge_packet.txt` attached as a text file)
