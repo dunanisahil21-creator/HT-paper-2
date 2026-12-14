@@ -9,7 +9,7 @@ recs, fails = [], []
 for lab_dir, label in (('TjFree', 0), ('TjIn', 1)):
     for d in sorted(os.listdir(os.path.join(root, lab_dir))):
         src = os.path.join(root, lab_dir, d, 'topModule.v')
-        wd = tempfile.mkdtemp(dir='/home/claude/repro/work'); shutil.copy(src, wd + '/topModule.v')
+        wd = tempfile.mkdtemp(); shutil.copy(src, wd + '/topModule.v')
         cwd = os.getcwd(); os.chdir(wd); t = time.time()
         try:
             g = normalize(verilog_to_dfg('topModule.v'))
