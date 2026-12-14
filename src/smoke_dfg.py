@@ -2,7 +2,7 @@ import sys, os, time, collections, shutil, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hw2vec_dfg import verilog_to_dfg, normalize, DFG_TYPES
 for src in sys.argv[1:]:
-    wd = tempfile.mkdtemp(dir='/home/claude/repro/work'); shutil.copy(src, wd + '/topModule.v')
+    wd = tempfile.mkdtemp(); shutil.copy(src, wd + '/topModule.v')
     cwd = os.getcwd(); os.chdir(wd); t = time.time()
     try:
         g = normalize(verilog_to_dfg('topModule.v'))
