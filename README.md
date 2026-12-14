@@ -12,8 +12,8 @@ This repository rebuilds the paper's RTL detection model in Python with an AI ag
 
 ## Prompt and reply logs
 
-- LLM-A (coder) chat, Claude: **[LLM-A CHAT LINK: TO BE ADDED]**
-- LLM-B (judge) chat, Gemini: **[LLM-B CHAT LINK: TO BE ADDED]**
+- LLM-A (coder) chat, Claude: https://claude.ai/share/871acc4c-e8e8-4f7a-a04f-eac0734175f4
+- LLM-B (judge) chat, Gemini: https://share.gemini.google/5IyFPryj7JWv
 
 LLM-A received the student's prompts and did the work itself in its own sandbox (reading the paper, finding the data, writing and running the code, building the judge packet). LLM-B got one review prompt and the judge packet, in a fresh chat with no paper. The prompt table, the text of each prompt, and what each reply did are in [docs/AGENT_INTERACTIONS.md](docs/AGENT_INTERACTIONS.md).
 
